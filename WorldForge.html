@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>WorldForge · 大纲管理器</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js">
+    </script>
+    <script src="https://unpkg.com/dexie@3/dist/dexie.js">
+    </script>
+    <script src="https://unpkg.com/mammoth/mammoth.browser.min.js">
+    </script>
+    <style>
+        :root {
+            --bg: #000000;
+            --bg-secondary: #050505;
+            --bg-tertiary: #0d0d0d;
+            --bg-card: #080808;
+            --bg-hover: #151515;
+            --bg-input: #0a0a0a;
+            --border: #2a2a2a;
+            --border-active: #444444;
+            --text-primary: #e0e0e0;
+            --text-secondary: #999999;
+            --text-muted: #666666;
+            --accent: #bbbbbb;
+            --accent-hover: #ffffff;
+            --red: #b04040;
+            --blue: #5b8cbf;
+            --gold: #bfa04b;
+            --green: #4b8c6b;
+            --font-en: 'Times New Roman', serif;
+            --font-cn: '宋体', 'SimSun', 'Noto Serif SC', serif;
+        }
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            border-radius: 0;
+        }
+        html,
+        body {
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--text-primary);
+            font-family: var(--font-en), var(--font-cn);
+            font-size: 14px;
+        }
+        #app {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+        }
+        button,
+        input,
+        textarea,
+        select {
+            font-family: inherit;
+            border-radius: 0;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px 14px;
+            border: 1px solid var(--border);
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            transition: 0.15s;
+            white-space: nowrap;
+            text-decoration: none;
+            line-height: 1.4;
+            font-weight: 400;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .btn:hover {
+            background: var(--bg-hover);
+            border-color: var(--border-active);
+            color: var(--accent-hover);
+        }
+        .btn.accent {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #000;
+            font-weight: 600;
+        }
+        .btn.accent:hover {
+            background: var(--accent-hover);
+        }
+        .btn.danger {
+            background: transparent;
+            border-color: var(--red);
+            color: var(--red);
+        }
+        .btn.danger:hover {
+            background: var(--red);
+            color: #fff;
+        }
+        .btn.small {
+            padding: 3px 10px;
+            font-size: 11px;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 16px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            gap: 8px;
+            flex-shrink: 0;
+            min-height: 44px;
+            flex-wrap: wrap;
+        }
+        .topbar .logo {
+            font-weight: 700;
+            font-size: 18px;
+            color: var(--text-primary);
+            letter-spacing: 1px;
+            white-space: nowrap;
+        }
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .main-layout {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        .sidebar {
+            width: 290px;
+            flex-shrink: 0;
+            background: var(--bg-secondary);
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: 0.2s;
+        }
+        .sidebar-header {
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-weight: 600;
+            font-size: 13px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+        }
+        .sidebar-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 2px 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+        }
+        .list-item {
+            padding: 6px 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            border: 1px solid transparent;
+            color: var(--text-secondary);
+            transition: 0.1s;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .list-item:hover {
+            background: var(--bg-hover);
+            color: var(--text-primary);
+        }
+        .list-item.selected {
+            background: var(--bg-tertiary);
+            border-color: var(--border-active);
+            color: #fff;
+        }
+        .item-icon {
+            width: 10px;
+            height: 10px;
+            flex-shrink: 0;
+        }
+        .item-name {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .tree-parent {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 10px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            border: 1px solid transparent;
+            transition: 0.1s;
+            user-select: none;
+        }
+        .tree-parent:hover {
+            background: var(--bg-hover);
+        }
+        .tree-toggle {
+            font-size: 10px;
+            width: 12px;
+            text-align: center;
+            color: var(--text-muted);
+        }
+        .tree-children {
+            padding-left: 16px;
+            border-left: 1px solid var(--border);
+            margin: 2px 0 4px 6px;
+        }
+        .add-btn-inline {
+            font-size: 11px;
+            padding: 3px 8px;
+            margin: 2px 0 4px 8px;
+            width: calc(100% - 16px);
+            border: 1px dashed var(--border);
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            text-align: center;
+            transition: 0.15s;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .add-btn-inline:hover {
+            border-color: var(--border-active);
+            color: var(--text-primary);
+            background: var(--bg-hover);
+        }
+        .delete-cat-btn {
+            font-size: 14px;
+            cursor: pointer;
+            opacity: 0.4;
+            transition: 0.15s;
+            padding: 0 4px;
+            color: var(--red);
+            font-weight: bold;
+        }
+        .delete-cat-btn:hover {
+            opacity: 1;
+            color: #ff6060;
+        }
+        .pinned-badge {
+            font-size: 9px;
+            background: var(--accent);
+            color: #000;
+            padding: 0 4px;
+            margin-left: 4px;
+            font-weight: bold;
+        }
+        .content-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background: var(--bg);
+        }
+        .empty-state {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-muted);
+            gap: 12px;
+            font-size: 15px;
+            letter-spacing: 0.5px;
+            padding: 40px;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .detail-panel {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 28px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .detail-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .detail-title-input {
+            font-size: 20px;
+            font-weight: 600;
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid transparent;
+            color: #fff;
+            padding: 4px 0;
+            width: 100%;
+            outline: none;
+            font-family: var(--font-en), var(--font-cn);
+            letter-spacing: 0.5px;
+        }
+        .detail-title-input:focus {
+            border-bottom-color: var(--accent);
+        }
+        .detail-type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            padding: 2px 10px;
+            border: 1px solid;
+            font-family: var(--font-en);
+        }
+        .badge-character {
+            color: var(--red);
+            border-color: var(--red);
+            background: rgba(176, 64, 64, 0.1);
+        }
+        .badge-faction {
+            color: var(--blue);
+            border-color: var(--blue);
+            background: rgba(91, 140, 191, 0.1);
+        }
+        .badge-event {
+            color: var(--gold);
+            border-color: var(--gold);
+            background: rgba(191, 160, 75, 0.1);
+        }
+        .badge-artifact {
+            color: var(--green);
+            border-color: var(--green);
+            background: rgba(75, 140, 107, 0.1);
+        }
+        .badge-custom {
+            color: #bbbbbb;
+            border-color: #888888;
+            background: rgba(187, 187, 187, 0.08);
+        }
+        .detail-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .meta-field {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .meta-field label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            color: var(--text-muted);
+        }
+        .meta-field input,
+        .meta-field textarea {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 6px 10px;
+            font-size: 13px;
+            outline: none;
+            resize: vertical;
+            min-width: 140px;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .meta-field input:focus,
+        .meta-field textarea:focus {
+            border-color: var(--accent);
+        }
+        .detail-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            padding: 12px 16px;
+            margin-top: 4px;
+        }
+        .detail-section h3 {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 400;
+        }
+        .desc-textarea {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 10px 12px;
+            font-size: 13px;
+            line-height: 1.7;
+            outline: none;
+            resize: vertical;
+            width: 100%;
+            min-height: 90px;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .desc-textarea:focus {
+            border-color: var(--accent);
+        }
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 200;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(2px);
+        }
+        .modal {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            padding: 24px;
+            max-width: 750px;
+            width: 92%;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+        .modal h2 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #fff;
+            letter-spacing: 0.5px;
+        }
+        .modal textarea,
+        .modal input[type="text"] {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 10px;
+            font-size: 13px;
+            outline: none;
+            width: 100%;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .modal textarea:focus,
+        .modal input:focus {
+            border-color: var(--accent);
+        }
+        .modal select {
+            background: var(--bg-input);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 8px 10px;
+            font-size: 13px;
+            outline: none;
+            font-family: var(--font-en), var(--font-cn);
+        }
+        .toast-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 300;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .toast {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-active);
+            padding: 8px 18px;
+            font-size: 13px;
+            color: #fff;
+        }
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top: 2px solid #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 6px;
+        }
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 220px;
+            }
+            .detail-panel {
+                padding: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="topbar">
+            <div class="logo">WORLDFORGE</div>
+            <div class="topbar-actions">
+                <button class="btn" @click="openSearchModal">🔍 AI 搜索</button>
+                <button class="btn" @click="triggerFileImport" :disabled="importLoading">
+                    <span v-if="importLoading" class="spinner"></span> {{ importLoading ? '导入中...' : '📂 导入文档' }}
+                </button>
+                <button class="btn" @click="showAIModal = true">🤖 AI 解析文本</button>
+                <button class="btn" @click="exportData">📤 导出</button>
+                <button class="btn" @click="showSettingsModal = true">⚙️ 设置</button>
+            </div>
+        </div>
+        <div class="main-layout">
+            <!-- 侧边栏 -->
+            <div class="sidebar">
+                <template v-if="currentView === 'projects'">
+                    <div class="sidebar-header">
+                        <span>项目列表</span>
+                        <button class="btn small" @click="createProject">＋ 新建</button>
+                    </div>
+                    <div class="sidebar-list">
+                        <div v-for="project in projectsSorted" :key="project.id" class="list-item" :class="{selected: selectedProject && selectedProject.id === project.id}" @click="selectProject(project)" @dblclick="enterProject(project)" :title="'双击进入项目'">
+                            <span class="item-icon">📁</span>
+                            <span class="item-name">{{ project.name }}</span>
+                            <span v-if="project.pinned" class="pinned-badge">置顶</span>
+                            <button class="btn small" @click.stop="togglePinProject(project)" title="置顶/取消置顶">置顶</button>
+                        </div>
+                        <div v-if="projectsSorted.length===0" style="padding:30px;text-align:center;color:var(--text-muted);">暂无项目，点击＋创建</div>
+                    </div>
+                </template>
+                <template v-else-if="currentView === 'project-detail' && currentProject">
+                    <div class="sidebar-header">
+                        <button class="btn small" @click="backToProjects" title="返回项目列表">← 返回</button>
+                        <span style="flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;">{{ currentProject.name }}</span>
+                        <button class="btn small" @click="renameCurrentProject">重命名</button>
+                    </div>
+                    <div class="sidebar-list" style="flex:1; overflow-y:auto; display:flex; flex-direction:column;">
+                        <!-- 大纲区域 -->
+                        <div style="border-bottom:1px solid var(--border); padding-bottom:4px;">
+                            <div style="font-size:11px; text-transform:uppercase; color:var(--text-muted); padding:8px 10px 4px;">大纲</div>
+                            <div v-for="outline in filteredOutlines" :key="outline.id" class="list-item" :class="{selected: selectedOutline && selectedOutline.id === outline.id}" @click="selectOutline(outline)">
+                                <span class="item-icon">📄</span>
+                                <span class="item-name">{{ outline.title }}</span>
+                            </div>
+                            <button class="add-btn-inline" @click="createNewOutline">＋ 新建大纲节点</button>
+                        </div>
+                        <!-- 实体树状区域 -->
+                        <div style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 10px 4px;">
+                                <span style="font-size:11px; text-transform:uppercase; color:var(--text-muted);">实体</span>
+                                <button class="btn small accent" style="font-size:10px;padding:3px 8px;" @click="showNewCategoryModal = true" title="新建实体分类">＋ 新建分类</button>
+                            </div>
+                            <div style="padding:4px 10px;">
+                                <input type="text" placeholder="搜索实体关键词..." v-model="entitySearchQuery" style="width:100%; background:var(--bg-input); border:1px solid var(--border); color:var(--text-primary); padding:5px 8px; font-size:12px; outline:none;">
+                            </div>
+                            <div style="flex:1; overflow-y:auto;">
+                                <div v-for="cat in allEntityTypes" :key="cat.key">
+                                    <div class="tree-parent" @click="toggleCategory(cat.key)">
+                                        <span class="tree-toggle">{{ expandedCategories[cat.key] ? '▼' : '▶' }}</span>
+                                        <span :style="{color: cat.color}">●</span>
+                                        <span>{{ cat.label }}</span>
+                                        <span style="margin-left:auto; font-size:10px; color:var(--text-muted);">{{ getCategoryEntityCount(cat.key) }}</span>
+                                        <span v-if="cat.custom" class="delete-cat-btn" @click.stop="deleteCustomCategory(cat.key)" title="删除此分类">×</span>
+                                    </div>
+                                    <div v-if="expandedCategories[cat.key]" class="tree-children">
+                                        <div v-for="entity in getCategoryEntities(cat.key)" :key="entity.id" class="list-item" :class="{selected: selectedEntity && selectedEntity.id === entity.id}" @click="selectEntity(entity)">
+                                            <span class="item-icon" :style="{color: cat.color}">●</span>
+                                            <span class="item-name">{{ entity.name }}</span>
+                                        </div>
+                                        <div v-if="getCategoryEntities(cat.key).length === 0" style="padding:4px 10px; font-size:11px; color:var(--text-muted);">暂无</div>
+                                        <button class="add-btn-inline" @click="createEntityInCategory(cat.key)">＋ 添加条目</button>
+                                        <button class="add-btn-inline" style="border-color:var(--accent-dim); color:var(--accent);" @click="openAIFillModal(cat.key)" title="AI解析文本，自动提取条目">🤖 AI 解析填充</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- 主内容区 -->
+            <div class="content-panel">
+                <div v-if="currentView === 'projects' && !selectedProject" class="empty-state">
+                    <p>选择一个项目查看详情，或双击进入大纲编辑</p>
+                </div>
+                <div v-else-if="currentView === 'projects' && selectedProject" class="detail-panel">
+                    <div class="detail-header">
+                        <input class="detail-title-input" v-model="editingProjectName" @change="saveProjectName" placeholder="项目名称">
+                    </div>
+                    <div style="display:flex; gap:8px; margin-top:8px;">
+                        <button class="btn small" @click="saveProjectName">保存名称</button>
+                        <button class="btn small danger" @click="deleteProject(selectedProject)">删除项目</button>
+                    </div>
+                    <div style="color:var(--text-muted); margin-top:12px;">双击项目进入大纲编辑模式。</div>
+                </div>
+                <div v-else-if="currentView === 'project-detail'">
+                    <div v-if="selectedOutline" class="detail-panel">
+                        <div class="detail-header">
+                            <input class="detail-title-input" v-model="editingOutline.title" @input="scheduleAutoSaveOutline">
+                            <span class="detail-type-badge badge-custom">{{ editingOutline.nodeType || '节点' }}</span>
+                        </div>
+                        <div class="detail-meta">
+                            <div class="meta-field"><label>节点类型</label><input type="text" v-model="editingOutline.nodeType" @input="scheduleAutoSaveOutline"></div>
+                        </div>
+                        <div class="detail-section"><h3>内容</h3><textarea class="desc-textarea" v-model="editingOutline.content" @input="scheduleAutoSaveOutline" rows="6"></textarea></div>
+                        <button class="btn small danger" @click="deleteSelectedOutline">删除大纲节点</button>
+                    </div>
+                    <div v-else-if="selectedEntity" class="detail-panel">
+                        <div class="detail-header">
+                            <input class="detail-title-input" v-model="editingEntity.name" @input="scheduleAutoSaveEntity">
+                            <span class="detail-type-badge" :class="getBadgeClass(editingEntity.type)">{{ getTypeLabel(editingEntity.type) }}</span>
+                        </div>
+                        <div class="detail-meta">
+                            <div class="meta-field"><label>身份/属性</label><input v-model="editingEntity.properties.identity" @input="scheduleAutoSaveEntity" placeholder="可选"></div>
+                        </div>
+                        <div class="detail-section"><h3>描述</h3><textarea class="desc-textarea" v-model="editingEntity.description" @input="scheduleAutoSaveEntity" rows="5"></textarea></div>
+                        <button class="btn small danger" @click="deleteSelectedEntity">删除实体</button>
+                    </div>
+                    <div v-else class="empty-state">从左侧选择大纲或实体编辑</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 新建实体分类模态 -->
+        <div class="modal-overlay" v-if="showNewCategoryModal" @click.self="showNewCategoryModal=false">
+            <div class="modal" style="max-width:450px;">
+                <h2>新建实体分类</h2>
+                <p style="font-size:12px; color:var(--text-muted);">输入分类名称（如"时间线""地理位置""种族"等），该分类将与"人物""势力"等平级显示。</p>
+                <input type="text" v-model="newCategoryName" placeholder="分类名称..." @keydown.enter="createCustomCategory">
+                <div style="display:flex; gap:8px;">
+                    <button class="btn accent" @click="createCustomCategory" :disabled="!newCategoryName.trim()">确认创建</button>
+                    <button class="btn" @click="showNewCategoryModal=false; newCategoryName='';">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI 解析填充模态 -->
+        <div class="modal-overlay" v-if="showAIFillModal" @click.self="showAIFillModal=false">
+            <div class="modal">
+                <h2>🤖 AI 解析填充 — 「{{ aiFillTargetCategoryLabel }}」</h2>
+                <p style="font-size:12px; color:var(--text-muted);">AI 将根据分类名称「{{ aiFillTargetCategoryLabel }}」，从下方文本中智能提取相关条目，自动填充到该分类下。</p>
+                <textarea v-model="aiFillText" rows="8" placeholder="在此粘贴小说段落或设定文本..."></textarea>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn accent" @click="aiFillCategory" :disabled="aiFillLoading || !aiFillText.trim()">
+                        <span v-if="aiFillLoading" class="spinner"></span> {{ aiFillLoading ? '分析中...' : 'AI 分析填充' }}
+                    </button>
+                    <button class="btn" @click="showAIFillModal=false; aiFillText=''; aiFillResults=[];">关闭</button>
+                </div>
+                <div v-if="aiFillResults.length > 0" style="margin-top:8px;">
+                    <div style="font-size:12px; color:var(--text-muted);">提取结果 ({{ aiFillResults.length }} 条)：</div>
+                    <div v-for="(item, idx) in aiFillResults" :key="idx" style="background:var(--bg-card); padding:8px; border:1px solid var(--border); margin-top:4px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                        <div>
+                            <span style="font-weight:600;">{{ item.name }}</span>
+                            <span style="font-size:11px; color:var(--text-secondary);" v-if="item.description"> — {{ item.description.substring(0,60) }}</span>
+                        </div>
+                        <button class="btn small accent" @click="importAIFillItem(idx)" :disabled="item.imported">{{ item.imported ? '已导入' : '导入' }}</button>
+                    </div>
+                    <button class="btn small" style="margin-top:8px;" @click="importAllAIFillItems">全部导入</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI 搜索模态 -->
+        <div class="modal-overlay" v-if="showSearchModal" @click.self="showSearchModal=false">
+            <div class="modal">
+                <h2>AI 智能搜索关联词汇 (本地文本)</h2>
+                <p style="font-size:12px; color:var(--text-muted);">基于当前项目内已有的大纲与实体内容，提取与关键词相关的词汇。</p>
+                <input type="text" v-model="searchKeyword" placeholder="输入关键词后按回车或点击搜索..." @keydown.enter="aiSearch">
+                <div style="display:flex; gap:8px;">
+                    <button class="btn accent" @click="aiSearch" :disabled="aiLoading">
+                        <span v-if="aiLoading" class="spinner"></span> {{ aiLoading ? '分析中...' : '搜索' }}
+                    </button>
+                    <button class="btn" @click="showSearchModal=false; clearSearch()">退出</button>
+                </div>
+                <div v-if="searchResults.length > 0">
+                    <div v-for="(item, idx) in searchResults" :key="idx" style="padding:8px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+                        <div>
+                            <span style="font-weight:600;">{{ item.word }}</span>
+                            <span style="margin-left:10px; font-size:12px; color:var(--text-muted);">相关度 {{ item.score }}%</span>
+                            <div style="font-size:11px; color:var(--text-secondary);">{{ item.description }}</div>
+                        </div>
+                        <button class="btn small" @click="importSearchItem(idx)">导入实体</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AI 文本解析模态 -->
+        <div class="modal-overlay" v-if="showAIModal" @click.self="showAIModal=false">
+            <div class="modal">
+                <h2>AI 文本解析</h2>
+                <p style="font-size:12px; color:var(--text-muted);">粘贴文本，AI将自动识别实体并生成大纲节点。</p>
+                <textarea v-model="aiInputText" rows="8" placeholder="在此粘贴您的文档或设定文本..."></textarea>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn accent" @click="aiParseEntities" :disabled="aiLoading || !aiInputText.trim()">
+                        <span v-if="aiLoading" class="spinner"></span> 解析实体
+                    </button>
+                    <button class="btn" @click="aiGenerateOutlineFromText" :disabled="aiLoading || !aiInputText.trim()">生成大纲</button>
+                    <button class="btn" @click="showAIModal=false; aiInputText=''; aiResults=[];">关闭</button>
+                </div>
+                <div v-if="aiResults.length > 0">
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:8px;">识别结果 ({{ aiResults.length }} 个实体)：</div>
+                    <div v-for="(res, idx) in aiResults" :key="idx" style="background:var(--bg-card); padding:8px; border:1px solid var(--border); margin-top:4px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                        <div>
+                            <span class="detail-type-badge" :class="getBadgeClass(res.type)">{{ getTypeLabel(res.type) }}</span>
+                            <span style="margin-left:8px; font-weight:600;">{{ res.name }}</span>
+                            <span style="font-size:11px; color:var(--text-muted);" v-if="res.description"> - {{ res.description.substring(0,40) }}</span>
+                        </div>
+                        <button class="btn small accent" @click="importAIResult(idx)" :disabled="res.imported">{{ res.imported ? '已导入' : '导入' }}</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 设置模态 -->
+        <div class="modal-overlay" v-if="showSettingsModal" @click.self="showSettingsModal=false">
+            <div class="modal">
+                <h2>设置</h2>
+                <label style="font-size:11px; color:var(--text-muted);">API Base URL</label>
+                <input v-model="aiConfig.baseUrl" @change="saveAIConfig">
+                <label style="font-size:11px; color:var(--text-muted);">API Key</label>
+                <input type="password" v-model="aiConfig.apiKey" @change="saveAIConfig">
+                <label style="font-size:11px; color:var(--text-muted);">模型名称</label>
+                <input v-model="aiConfig.model" @change="saveAIConfig">
+                <button class="btn accent" @click="saveAIConfig(); showSettingsModal=false;">保存设置</button>
+            </div>
+        </div>
+
+        <div class="toast-container"><div class="toast" v-for="t in toasts" :key="t.id">{{ t.message }}</div></div>
+        <input type="file" ref="importFileInput" style="display:none" @change="handleFileImport" accept=".txt,.md,.docx">
+    </div>
+
+    <script>
+        (function() {
+            const { createApp, ref, reactive, computed, onMounted, toRaw, watch } = Vue;
+            const db = new Dexie('WorldForgeDBv8');
+            db.version(8).stores({
+                projects: '++id, name, pinned',
+                outlines: '++id, projectId, title',
+                entities: '++id, projectId, type, name',
+                settings: 'key'
+            });
+
+            // 预设自定义分类颜色序列
+            const CUSTOM_COLORS = ['#8b7cf7', '#c060a0', '#60a0c0', '#c0a060', '#60c0a0', '#a060c0', '#7ca0c0',
+                '#c07c60'
+            ];
+            let customColorIndex = 0;
+
+            const app = createApp({
+                setup() {
+                    // ----- 基础状态 -----
+                    const currentView = ref('projects');
+                    const currentProject = ref(null);
+                    const selectedProject = ref(null);
+                    const editingProjectName = ref('');
+                    const allProjects = ref([]);
+                    const projectsSorted = computed(() => {
+                        return [...allProjects.value].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ?
+                            1 : 0) || b.updatedAt - a.updatedAt);
+                    });
+
+                    // 大纲
+                    const allOutlines = ref([]);
+                    const selectedOutline = ref(null);
+                    const editingOutline = ref(null);
+
+                    // 实体
+                    const allEntities = ref([]);
+                    const selectedEntity = ref(null);
+                    const editingEntity = ref(null);
+                    const entitySearchQuery = ref('');
+
+                    // 自定义实体分类
+                    const customEntityTypes = ref([]); // [{ key: string, label: string, color: string, custom: true }]
+                    const showNewCategoryModal = ref(false);
+                    const newCategoryName = ref('');
+
+                    // 展开状态
+                    const expandedCategories = reactive({});
+
+                    // AI填充
+                    const showAIFillModal = ref(false);
+                    const aiFillTargetCategory = ref('');
+                    const aiFillTargetCategoryLabel = computed(() => {
+                        const cat = allEntityTypes.value.find(c => c.key === aiFillTargetCategory
+                            .value);
+                        return cat ? cat.label : '';
+                    });
+                    const aiFillText = ref('');
+                    const aiFillLoading = ref(false);
+                    const aiFillResults = ref([]);
+
+                    // 其他模态
+                    const showSearchModal = ref(false);
+                    const showSettingsModal = ref(false);
+                    const showAIModal = ref(false);
+                    const searchKeyword = ref('');
+                    const searchResults = ref([]);
+                    const aiLoading = ref(false);
+                    const importLoading = ref(false);
+                    const aiInputText = ref('');
+                    const aiResults = ref([]);
+
+                    const toasts = ref([]);
+                    const importFileInput = ref(null);
+                    const aiConfig = reactive({ baseUrl: 'https://api.deepseek.com', apiKey: '',
+                        model: 'deepseek-v4-pro' });
+
+                    // 固定分类定义
+                    const FIXED_TYPES = [
+                        { key: 'character', label: '人物', color: '#b04040', custom: false },
+                        { key: 'faction', label: '势力', color: '#5b8cbf', custom: false },
+                        { key: 'event', label: '事件', color: '#bfa04b', custom: false },
+                        { key: 'artifact', label: '宝物', color: '#4b8c6b', custom: false }
+                    ];
+
+                    // 合并所有实体类型
+                    const allEntityTypes = computed(() => {
+                        return [...FIXED_TYPES, ...customEntityTypes.value];
+                    });
+
+                    // 根据key查找类型信息
+                    function findTypeInfo(key) {
+                        return allEntityTypes.value.find(t => t.key === key);
+                    }
+
+                    function getTypeLabel(type) {
+                        const info = findTypeInfo(type);
+                        return info ? info.label : (type || '未知');
+                    }
+
+                    function getBadgeClass(type) {
+                        const fixedMap = { character: 'badge-character', faction: 'badge-faction',
+                            event: 'badge-event', artifact: 'badge-artifact' };
+                        return fixedMap[type] || 'badge-custom';
+                    }
+
+                    function typeColor(type) {
+                        const info = findTypeInfo(type);
+                        return info ? info.color : '#aaaaaa';
+                    }
+
+                    // 展开/折叠
+                    function toggleCategory(key) {
+                        if (expandedCategories[key] === undefined) {
+                            expandedCategories[key] = true;
+                        } else {
+                            expandedCategories[key] = !expandedCategories[key];
+                        }
+                    }
+
+                    // 确保展开状态初始化
+                    function ensureExpanded(key) {
+                        if (expandedCategories[key] === undefined) {
+                            expandedCategories[key] = false;
+                        }
+                    }
+
+                    // 过滤实体
+                    const filteredEntities = computed(() => {
+                        let list = allEntities.value.filter(e => e.projectId === currentProject
+                            .value?.id);
+                        const q = entitySearchQuery.value.trim().toLowerCase();
+                        if (q) list = list.filter(e => e.name.toLowerCase().includes(q) || (e
+                            .description || '').toLowerCase().includes(q));
+                        return list;
+                    });
+
+                    function getCategoryEntities(categoryKey) {
+                        return filteredEntities.value.filter(e => e.type === categoryKey);
+                    }
+
+                    function getCategoryEntityCount(categoryKey) {
+                        return getCategoryEntities(categoryKey).length;
+                    }
+
+                    const filteredOutlines = computed(() => {
+                        return allOutlines.value.filter(o => o.projectId === currentProject.value
+                        ?.id);
+                    });
+
+                    // ----- 数据加载 -----
+                    async function loadProjects() { allProjects.value = await db.projects.toArray(); }
+
+                    async function loadOutlines(projectId) { allOutlines.value = await db.outlines.where({
+                            projectId }).toArray(); }
+
+                    async function loadEntities(projectId) { allEntities.value = await db.entities.where({
+                            projectId }).toArray(); }
+
+                    async function loadSettings() {
+                        const s = await db.settings.get('aiConfig');
+                        if (s) Object.assign(aiConfig, s);
+                        const ct = await db.settings.get('customEntityTypes');
+                        if (ct && Array.isArray(ct.value)) {
+                            customEntityTypes.value = ct.value;
+                            // 恢复颜色索引
+                            customColorIndex = ct.value.length;
+                        }
+                        // 初始化展开状态
+                        for (const t of allEntityTypes.value) {
+                            if (expandedCategories[t.key] === undefined) {
+                                expandedCategories[t.key] = t.key === 'character'; // 默认展开第一个
+                            }
+                        }
+                    }
+
+                    async function saveCustomEntityTypes() {
+                        await db.settings.put({ key: 'customEntityTypes', value: toRaw(customEntityTypes.value) });
+                    }
+
+                    // ----- 项目操作 -----
+                    async function createProject() {
+                        const name = prompt('输入项目名称：');
+                        if (!name) return;
+                        await db.projects.add({ name, pinned: false, createdAt: Date.now(), updatedAt: Date
+                                .now() });
+                        await loadProjects();
+                        showToast('项目已创建');
+                    }
+
+                    function selectProject(project) { selectedProject.value = project;
+                        editingProjectName.value = project.name; }
+
+                    async function saveProjectName() {
+                        if (!selectedProject.value) return;
+                        const newName = editingProjectName.value.trim();
+                        if (newName && newName !== selectedProject.value.name) {
+                            await db.projects.update(selectedProject.value.id, { name: newName, updatedAt: Date
+                                    .now() });
+                            await loadProjects();
+                            showToast('项目已重命名');
+                        }
+                    }
+                    async function togglePinProject(project) {
+                        await db.projects.update(project.id, { pinned: !project.pinned });
+                        await loadProjects();
+                    }
+                    async function deleteProject(project) {
+                        if (!confirm(`删除项目「${project.name}」及其所有内容？`)) return;
+                        await db.projects.delete(project.id);
+                        await db.outlines.where({ projectId: project.id }).delete();
+                        await db.entities.where({ projectId: project.id }).delete();
+                        if (selectedProject.value?.id === project.id) selectedProject.value = null;
+                        await loadProjects();
+                    }
+
+                    function enterProject(project) {
+                        currentProject.value = project;
+                        currentView.value = 'project-detail';
+                        selectedProject.value = null;
+                        selectedOutline.value = null;
+                        selectedEntity.value = null;
+                        loadProjectData(project.id);
+                    }
+
+                    function backToProjects() {
+                        currentView.value = 'projects';
+                        currentProject.value = null;
+                        selectedOutline.value = null;
+                        selectedEntity.value = null;
+                        loadProjects();
+                    }
+                    async function renameCurrentProject() {
+                        const newName = prompt('重命名项目：', currentProject.value?.name);
+                        if (newName && newName.trim()) {
+                            await db.projects.update(currentProject.value.id, { name: newName.trim(),
+                                updatedAt: Date.now() });
+                            currentProject.value.name = newName.trim();
+                            await loadProjects();
+                            showToast('已重命名');
+                        }
+                    }
+                    async function loadProjectData(projectId) {
+                        await loadOutlines(projectId);
+                        await loadEntities(projectId);
+                        // 确保所有现有类型的展开状态被初始化
+                        for (const t of allEntityTypes.value) {
+                            ensureExpanded(t.key);
+                        }
+                    }
+
+                    // ----- 大纲操作 -----
+                    function selectOutline(outline) {
+                        selectedOutline.value = outline;
+                        editingOutline.value = reactive(JSON.parse(JSON.stringify(outline)));
+                        selectedEntity.value = null;
+                    }
+                    async function createNewOutline() {
+                        if (!currentProject.value) return;
+                        const o = { projectId: currentProject.value.id, title: '新节点', nodeType: '',
+                            content: '', createdAt: Date.now(), updatedAt: Date.now() };
+                        const id = await db.outlines.add(o);
+                        await loadOutlines(currentProject.value.id);
+                        const newO = allOutlines.value.find(x => x.id === id);
+                        if (newO) selectOutline(newO);
+                    }
+                    async function saveOutline() {
+                        if (!editingOutline.value) return;
+                        const o = toRaw(editingOutline.value);
+                        o.updatedAt = Date.now();
+                        await db.outlines.put(o);
+                        await loadOutlines(currentProject.value.id);
+                        const up = allOutlines.value.find(x => x.id === o.id);
+                        if (up) { selectedOutline.value = up;
+                            editingOutline.value = reactive(JSON.parse(JSON.stringify(up))); }
+                    }
+
+                    function scheduleAutoSaveOutline() { clearTimeout(window._ot);
+                        window._ot = setTimeout(saveOutline, 600); }
+                    async function deleteSelectedOutline() {
+                        if (!selectedOutline.value) return;
+                        await db.outlines.delete(selectedOutline.value.id);
+                        selectedOutline.value = null;
+                        editingOutline.value = null;
+                        await loadOutlines(currentProject.value.id);
+                    }
+
+                    // ----- 实体操作 -----
+                    function selectEntity(entity) {
+                        selectedEntity.value = entity;
+                        editingEntity.value = reactive(JSON.parse(JSON.stringify(entity)));
+                        selectedOutline.value = null;
+                    }
+                    async function createEntityInCategory(categoryKey) {
+                        if (!currentProject.value) return;
+                        const e = {
+                            projectId: currentProject.value.id,
+                            type: categoryKey,
+                            name: '未命名',
+                            description: '',
+                            properties: {},
+                            tags: [],
+                            relations: [],
+                            createdAt: Date.now(),
+                            updatedAt: Date.now()
+                        };
+                        const id = await db.entities.add(e);
+                        await loadEntities(currentProject.value.id);
+                        const newE = allEntities.value.find(x => x.id === id);
+                        if (newE) selectEntity(newE);
+                        expandedCategories[categoryKey] = true;
+                    }
+                    async function saveEntity() {
+                        if (!editingEntity.value) return;
+                        const e = toRaw(editingEntity.value);
+                        e.updatedAt = Date.now();
+                        await db.entities.put(e);
+                        await loadEntities(currentProject.value.id);
+                        const up = allEntities.value.find(x => x.id === e.id);
+                        if (up) { selectedEntity.value = up;
+                            editingEntity.value = reactive(JSON.parse(JSON.stringify(up))); }
+                    }
+
+                    function scheduleAutoSaveEntity() { clearTimeout(window._et);
+                        window._et = setTimeout(saveEntity, 600); }
+                    async function deleteSelectedEntity() {
+                        if (!selectedEntity.value) return;
+                        await db.entities.delete(selectedEntity.value.id);
+                        selectedEntity.value = null;
+                        editingEntity.value = null;
+                        await loadEntities(currentProject.value.id);
+                    }
+
+                    // ----- 自定义实体分类 -----
+                    async function createCustomCategory() {
+                        const name = newCategoryName.value.trim();
+                        if (!name) return;
+                        // 生成唯一key
+                        const key = 'custom_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+                        const color = CUSTOM_COLORS[customColorIndex % CUSTOM_COLORS.length];
+                        customColorIndex++;
+                        const newCat = { key, label: name, color, custom: true };
+                        customEntityTypes.value.push(newCat);
+                        expandedCategories[key] = true;
+                        await saveCustomEntityTypes();
+                        showNewCategoryModal.value = false;
+                        newCategoryName.value = '';
+                        showToast(`已创建分类「${name}」`);
+                    }
+                    async function deleteCustomCategory(key) {
+                        const cat = customEntityTypes.value.find(c => c.key === key);
+                        if (!cat) return;
+                        if (!confirm(`删除分类「${cat.label}」及其下所有实体条目？此操作不可恢复。`)) return;
+                        // 删除该分类下的所有实体
+                        const toDelete = allEntities.value.filter(e => e.projectId === currentProject.value?.id &&
+                            e.type === key);
+                        for (const e of toDelete) {
+                            await db.entities.delete(e.id);
+                        }
+                        // 移除分类
+                        customEntityTypes.value = customEntityTypes.value.filter(c => c.key !== key);
+                        delete expandedCategories[key];
+                        await saveCustomEntityTypes();
+                        await loadEntities(currentProject.value?.id);
+                        if (selectedEntity.value && selectedEntity.value.type === key) {
+                            selectedEntity.value = null;
+                            editingEntity.value = null;
+                        }
+                        showToast(`已删除分类「${cat.label}」`);
+                    }
+
+                    // ----- AI 解析填充 -----
+                    function openAIFillModal(categoryKey) {
+                        aiFillTargetCategory.value = categoryKey;
+                        aiFillText.value = '';
+                        aiFillResults.value = [];
+                        showAIFillModal.value = true;
+                    }
+                    async function aiFillCategory() {
+                        if (!aiFillText.value.trim() || !aiConfig.apiKey || !currentProject.value) return;
+                        const catKey = aiFillTargetCategory.value;
+                        const cat = findTypeInfo(catKey);
+                        if (!cat) return;
+                        aiFillLoading.value = true;
+                        aiFillResults.value = [];
+                        const prompt =
+                            `你是一个信息提取助手。请根据分类名称"${cat.label}"，从以下文本中提取所有相关的具体条目。每个条目应该是一个独立的概念、时间点、地点、物品或信息片段，严格与"${cat.label}"这个类别相关。返回JSON数组：[{"name":"条目名称","description":"简要描述（可选，30字以内）"}]。只返回JSON数组，不要其他内容。\n\n文本内容：\n${aiFillText.value.substring(0, 5000)}`;
+                        try {
+                            const resp = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json',
+                                    'Authorization': `Bearer ${aiConfig.apiKey}` },
+                                body: JSON.stringify({ model: aiConfig.model, messages: [{ role: 'user',
+                                        content: prompt }], temperature: 0.3 })
+                            });
+                            const data = await resp.json();
+                            const content = data.choices?.[0]?.message?.content || '[]';
+                            aiFillResults.value = JSON.parse(content.match(/\[[\s\S]*\]/)?.[0] || '[]').map(r => ({ ...
+                                r, imported: false }));
+                            showToast(`AI提取到 ${aiFillResults.value.length} 个条目`);
+                        } catch (e) { showToast('AI解析失败: ' + e.message);
+                            console.error(e); }
+                        aiFillLoading.value = false;
+                    }
+                    async function importAIFillItem(idx) {
+                        const item = aiFillResults.value[idx];
+                        if (!item || item.imported || !currentProject.value) return;
+                        const e = {
+                            projectId: currentProject.value.id,
+                            type: aiFillTargetCategory.value,
+                            name: item.name,
+                            description: item.description || '',
+                            properties: {},
+                            tags: [],
+                            relations: [],
+                            createdAt: Date.now(),
+                            updatedAt: Date.now()
+                        };
+                        await db.entities.add(e);
+                        await loadEntities(currentProject.value.id);
+                        item.imported = true;
+                        expandedCategories[aiFillTargetCategory.value] = true;
+                        showToast(`已导入「${item.name}」`);
+                    }
+                    async function importAllAIFillItems() {
+                        const unimported = aiFillResults.value.filter(r => !r.imported);
+                        if (unimported.length === 0) { showToast('没有可导入的条目'); return; }
+                        for (const item of unimported) {
+                            await db.entities.add({
+                                projectId: currentProject.value.id,
+                                type: aiFillTargetCategory.value,
+                                name: item.name,
+                                description: item.description || '',
+                                properties: {},
+                                tags: [],
+                                relations: [],
+                                createdAt: Date.now(),
+                                updatedAt: Date.now()
+                            });
+                            item.imported = true;
+                        }
+                        await loadEntities(currentProject.value.id);
+                        expandedCategories[aiFillTargetCategory.value] = true;
+                        showToast(`已全部导入 (${unimported.length} 条)`);
+                    }
+
+                    // ----- 文件导入 -----
+                    function triggerFileImport() { importFileInput.value?.click(); }
+                    async function handleFileImport(event) {
+                        const file = event.target.files[0];
+                        if (!file) return;
+                        if (!currentProject.value) { showToast('请先进入一个项目');
+                            event.target.value = ''; return; }
+                        importLoading.value = true;
+                        const ext = file.name.split('.').pop().toLowerCase();
+                        let text = '';
+                        try {
+                            if (ext === 'docx') {
+                                const buf = await file.arrayBuffer();
+                                const result = await mammoth.extractRawText({ arrayBuffer: buf });
+                                text = result.value;
+                            } else { text = await file.text(); }
+                            if (!text.trim()) { showToast('文件内容为空'); return; }
+                            if (!aiConfig.apiKey) { showToast('请先配置AI Key'); return; }
+                            showToast('AI正在解析文档...');
+                            await aiGenerateFromText(text);
+                            showToast('文档解析完成，请查看大纲和实体列表。');
+                        } catch (e) { console.error(e);
+                            showToast('导入失败: ' + e.message); } finally { importLoading.value = false;
+                            event.target.value = ''; }
+                    }
+
+                    // ----- AI 文本解析 -----
+                    async function aiParseEntities() {
+                        if (!aiInputText.value.trim() || !aiConfig.apiKey) return;
+                        if (!currentProject.value) { showToast('请先进入一个项目'); return; }
+                        aiLoading.value = true;
+                        aiResults.value = [];
+                        const prompt =
+                            `分析文本，提取人物、势力、事件、宝物。返回JSON数组：[{"type":"character|faction|event|artifact","name":"名称","description":"简要描述","properties":{}}]。只返回JSON数组。\n文本：${aiInputText.value.substring(0, 5000)}`;
+                        try {
+                            const resp = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json',
+                                    'Authorization': `Bearer ${aiConfig.apiKey}` },
+                                body: JSON.stringify({ model: aiConfig.model, messages: [{ role: 'user',
+                                        content: prompt }], temperature: 0.3 })
+                            });
+                            const data = await resp.json();
+                            const content = data.choices?.[0]?.message?.content || '[]';
+                            aiResults.value = JSON.parse(content.match(/\[[\s\S]*\]/)?.[0] || '[]').map(r => ({ ...
+                                r, imported: false }));
+                            showToast(`识别到 ${aiResults.value.length} 个实体`);
+                        } catch (e) { showToast('解析失败');
+                            console.error(e); }
+                        aiLoading.value = false;
+                    }
+                    async function aiGenerateOutlineFromText() {
+                        if (!aiInputText.value.trim() || !aiConfig.apiKey) return;
+                        if (!currentProject.value) { showToast('请先进入一个项目'); return; }
+                        aiLoading.value = true;
+                        await aiGenerateFromText(aiInputText.value);
+                        showToast('大纲已生成，请查看左侧列表');
+                        aiLoading.value = false;
+                        showAIModal.value = false;
+                    }
+                    async function aiGenerateFromText(text) {
+                        const prompt =
+                            `分析文本，生成JSON：{"outlines":[{"title":"节点标题","nodeType":"类型","content":"摘要"}],"entities":[{"type":"character|faction|event|artifact","name":"名称","description":"描述"}]}。只返回JSON。\n文本：${text.substring(0, 5000)}`;
+                        const resp = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json',
+                                'Authorization': `Bearer ${aiConfig.apiKey}` },
+                            body: JSON.stringify({ model: aiConfig.model, messages: [{ role: 'user',
+                                    content: prompt }], temperature: 0.3 })
+                        });
+                        const data = await resp.json();
+                        const content = data.choices?.[0]?.message?.content || '{}';
+                        const json = JSON.parse(content.match(/\{[\s\S]*\}/)?.[0] || '{}');
+                        if (json.outlines) for (const o of json.outlines) await db.outlines.add({ ...o,
+                            projectId: currentProject.value.id, createdAt: Date.now(), updatedAt: Date.now() });
+                        if (json.entities) for (const e of json.entities) await db.entities.add({ ...e,
+                            projectId: currentProject.value.id, tags: [], relations: [], properties: {},
+                            createdAt: Date.now(), updatedAt: Date.now() });
+                        await loadProjectData(currentProject.value.id);
+                    }
+                    function importAIResult(idx) {
+                        const res = aiResults.value[idx];
+                        if (!res || res.imported || !currentProject.value) return;
+                        const e = { projectId: currentProject.value.id, type: res.type, name: res.name,
+                            description: res.description || '', properties: res.properties || {}, tags: [],
+                            relations: [], createdAt: Date.now(), updatedAt: Date.now() };
+                        db.entities.add(e).then(() => {
+                            loadEntities(currentProject.value.id);
+                            res.imported = true;
+                            showToast(`已导入「${res.name}」`);
+                        });
+                    }
+
+                    // ----- AI 搜索 -----
+                    function openSearchModal() { showSearchModal.value = true;
+                        searchKeyword.value = '';
+                        searchResults.value = []; }
+
+                    function clearSearch() { searchKeyword.value = '';
+                        searchResults.value = []; }
+
+                    function collectProjectText() {
+                        if (!currentProject.value) return '';
+                        const outlinesText = allOutlines.value.filter(o => o.projectId === currentProject.value
+                            .id).map(o => `[大纲]${o.title}: ${o.content || ''}`).join('\n');
+                        const entitiesText = allEntities.value.filter(e => e.projectId === currentProject.value
+                            .id).map(e =>
+                            `[${getTypeLabel(e.type)}]${e.name}: ${e.description || ''}`).join('\n');
+                        return outlinesText + '\n' + entitiesText;
+                    }
+                    async function aiSearch() {
+                        const kw = searchKeyword.value.trim();
+                        if (!kw || !aiConfig.apiKey) return;
+                        const projectText = collectProjectText();
+                        if (!projectText.trim()) { showToast('当前项目没有任何文本内容，无法进行本地搜索。'); return; }
+                        aiLoading.value = true;
+                        const prompt =
+                            `你是一个文本分析引擎。基于以下项目文本内容，找出与关键词"${kw}"语义最相关的词汇或短语（最多15个），这些词汇必须直接来源于文本或由文本合理推断。按关联度降序排列。返回JSON数组：[{"word":"词汇","score":95,"description":"简要解释"}]。只返回JSON数组。\n项目文本：\n${projectText.substring(0, 4000)}`;
+                        try {
+                            const resp = await fetch(`${aiConfig.baseUrl}/chat/completions`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json',
+                                    'Authorization': `Bearer ${aiConfig.apiKey}` },
+                                body: JSON.stringify({ model: aiConfig.model, messages: [{ role: 'user',
+                                        content: prompt }], temperature: 0.5 })
+                            });
+                            const data = await resp.json();
+                            const content = data.choices?.[0]?.message?.content || '[]';
+                            searchResults.value = JSON.parse(content.match(/\[[\s\S]*\]/)?.[0] || '[]');
+                        } catch (e) { showToast('搜索失败');
+                            console.error(e); }
+                        aiLoading.value = false;
+                    }
+                    function importSearchItem(idx) {
+                        const item = searchResults.value[idx];
+                        if (!item || !currentProject.value) return;
+                        const e = { projectId: currentProject.value.id, type: 'character', name: item.word,
+                            description: item.description || '', properties: {}, tags: [], relations: [],
+                            createdAt: Date.now(), updatedAt: Date.now() };
+                        db.entities.add(e).then(() => {
+                            loadEntities(currentProject.value.id);
+                            showToast(`已导入「${item.word}」`);
+                        });
+                    }
+
+                    // ----- 导出 -----
+                    async function exportData() {
+                        const data = { projects: toRaw(allProjects.value), outlines: toRaw(allOutlines.value),
+                            entities: toRaw(allEntities.value), customEntityTypes: toRaw(customEntityTypes
+                                .value) };
+                        const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+                        const a = document.createElement('a');
+                        a.href = URL.createObjectURL(blob);
+                        a.download = 'worldforge_backup.json';
+                        a.click();
+                    }
+                    async function saveAIConfig() { await db.settings.put({ key: 'aiConfig', ...toRaw(aiConfig) });
+                        showToast('设置已保存'); }
+
+                    function showToast(msg) { const t = { message: msg, id: Date.now() };
+                        toasts.value.push(t);
+                        setTimeout(() => { toasts.value = toasts.value.filter(x => x.id !== t.id); }, 3000); }
+
+                    // ----- 初始化 -----
+                    onMounted(async () => {
+                        await loadSettings();
+                        await loadProjects();
+                    });
+
+                    // 监听项目切换，初始化展开状态
+                    watch(currentProject, (newProject) => {
+                        if (newProject) {
+                            for (const t of allEntityTypes.value) {
+                                ensureExpanded(t.key);
+                            }
+                        }
+                    });
+
+                    return {
+                        currentView,
+                        currentProject,
+                        selectedProject,
+                        editingProjectName,
+                        allProjects,
+                        projectsSorted,
+                        allOutlines,
+                        allEntities,
+                        selectedOutline,
+                        editingOutline,
+                        selectedEntity,
+                        editingEntity,
+                        entitySearchQuery,
+                        customEntityTypes,
+                        showNewCategoryModal,
+                        newCategoryName,
+                        expandedCategories,
+                        toggleCategory,
+                        allEntityTypes,
+                        findTypeInfo,
+                        getTypeLabel,
+                        getBadgeClass,
+                        typeColor,
+                        filteredOutlines,
+                        filteredEntities,
+                        getCategoryEntities,
+                        getCategoryEntityCount,
+                        createEntityInCategory,
+                        createCustomCategory,
+                        deleteCustomCategory,
+                        showAIFillModal,
+                        aiFillTargetCategory,
+                        aiFillTargetCategoryLabel,
+                        aiFillText,
+                        aiFillLoading,
+                        aiFillResults,
+                        openAIFillModal,
+                        aiFillCategory,
+                        importAIFillItem,
+                        importAllAIFillItems,
+                        showSearchModal,
+                        showSettingsModal,
+                        showAIModal,
+                        searchKeyword,
+                        searchResults,
+                        aiLoading,
+                        importLoading,
+                        aiInputText,
+                        aiResults,
+                        toasts,
+                        importFileInput,
+                        aiConfig,
+                        createProject,
+                        selectProject,
+                        saveProjectName,
+                        togglePinProject,
+                        deleteProject,
+                        enterProject,
+                        backToProjects,
+                        renameCurrentProject,
+                        selectOutline,
+                        createNewOutline,
+                        scheduleAutoSaveOutline,
+                        deleteSelectedOutline,
+                        selectEntity,
+                        scheduleAutoSaveEntity,
+                        deleteSelectedEntity,
+                        triggerFileImport,
+                        handleFileImport,
+                        openSearchModal,
+                        clearSearch,
+                        aiSearch,
+                        importSearchItem,
+                        aiParseEntities,
+                        aiGenerateOutlineFromText,
+                        importAIResult,
+                        exportData,
+                        saveAIConfig,
+                        showToast,
+                    };
+                }
+            });
+            app.mount('#app');
+        })();
+    </script>
+</body>
+</html>
